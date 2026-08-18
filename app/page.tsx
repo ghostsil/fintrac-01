@@ -15,7 +15,7 @@ import {
   Zap,
   MoreHorizontal,
   Wallet,
-  Calendar
+  RotateCcw
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
@@ -44,6 +44,10 @@ export default function FintracMobilePro() {
   );
   const [loading, setLoading] = useState<boolean>(false);
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
+
+  // Undo state
+  const [lastDeletedTx, setLastDeletedTx] = useState<Transaction | null>(null);
+  const [undoTimer, setUndoTimer] = useState<NodeJS.Timeout | null>(null);
 
   const expenseCategories = [
     { id: 'FOOD', label: 'Food', icon: Utensils },
@@ -89,7 +93,6 @@ export default function FintracMobilePro() {
 
     setLoading(true);
 
-    // Construct selected date keeping current time for sorting accuracy
     const selectedDateObj = new Date(transactionDate);
     const now = new Date();
     selectedDateObj.setHours(now.getHours(), now.getMinutes(), now.getSeconds());
@@ -97,7 +100,7 @@ export default function FintracMobilePro() {
     const newTx = {
       type,
       category: type === 'EXPENSE' ? category : type,
-      description: description.trim() || category,
+      description: description.trim() || (type === 'EXPENSE' ? category : type),
       amount: numericAmount,
       created_at: selectedDateObj.toISOString(),
     };
@@ -108,7 +111,6 @@ export default function FintracMobilePro() {
       .select();
 
     if (!error && data) {
-      // Re-sort transactions by date to keep ledger accurate
       const updatedList = [data[0], ...transactions].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
       );
@@ -121,9 +123,39 @@ export default function FintracMobilePro() {
   };
 
   const handleDelete = async (id: string) => {
+    const targetTx = transactions.find((tx) => tx.id === id);
+    if (!targetTx) return;
+
     const { error } = await supabase.from('ledger_entries').delete().eq('id', id);
     if (!error) {
       setTransactions(transactions.filter((tx) => tx.id !== id));
+
+      // Handle Undo Stack
+      if (undoTimer) clearTimeout(undoTimer);
+      setLastDeletedTx(targetTx);
+
+      const timer = setTimeout(() => {
+        setLastDeletedTx(null);
+      }, 5000); // 5-second undo window
+      setUndoTimer(timer);
+    }
+  };
+
+  const handleUndo = async () => {
+    if (!lastDeletedTx) return;
+
+    const { data, error } = await supabase
+      .from('ledger_entries')
+      .insert([lastDeletedTx])
+      .select();
+
+    if (!error && data) {
+      const restoredList = [data[0], ...transactions].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+      setTransactions(restoredList);
+      setLastDeletedTx(null);
+      if (undoTimer) clearTimeout(undoTimer);
     }
   };
 
@@ -171,7 +203,7 @@ export default function FintracMobilePro() {
   };
 
   return (
-    <div className={`min-h-screen transition-colors duration-300 ${darkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-[#f8fafc] text-slate-800'} p-4 md:p-8 flex justify-center`}>
+    <div className={`min-h-screen transition-colors duration-300 ${darkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-[#f8fafc] text-slate-800'} p-4 md:p-8 flex justify-center pb-20`}>
       <div className="w-full max-w-md flex flex-col gap-6">
 
         {/* Header & Theme Toggle */}
@@ -355,49 +387,56 @@ export default function FintracMobilePro() {
                             <div key={dKey} className="flex flex-col gap-1.5">
                               <span className={`text-[10px] font-semibold px-1 ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>{dKey}</span>
 
-                              {organizedData[mKey].weeks[wKey].days[dKey].map((tx: Transaction) => (
-                                <div
-                                  key={tx.id}
-                                  className={`p-3 rounded-xl border flex justify-between items-center transition-all ${darkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50/50 border-slate-100'
-                                    }`}
-                                >
-                                  <div className="flex items-center gap-2.5">
-                                    <div
-                                      className={`p-2 rounded-lg text-xs font-bold ${tx.type === 'INCOME'
-                                          ? 'bg-emerald-500/10 text-emerald-500'
-                                          : tx.type === 'BANK'
-                                            ? 'bg-blue-500/10 text-blue-500'
-                                            : 'bg-rose-500/10 text-rose-500'
-                                        }`}
-                                    >
-                                      {tx.category ? tx.category.slice(0, 3) : 'TX'}
-                                    </div>
-                                    <div>
-                                      <p className="text-xs font-bold capitalize">{tx.description}</p>
-                                      <span className={`text-[9px] uppercase font-semibold ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>{tx.type}</span>
-                                    </div>
-                                  </div>
+                              {organizedData[mKey].weeks[wKey].days[dKey].map((tx: Transaction) => {
+                                // Determine label display
+                                const badgeLabel = tx.type === 'EXPENSE'
+                                  ? (tx.category ? tx.category.slice(0, 4) : 'EXP')
+                                  : tx.type;
 
-                                  <div className="flex items-center gap-3">
-                                    <span
-                                      className={`text-xs font-black ${tx.type === 'INCOME'
-                                          ? 'text-emerald-500'
-                                          : tx.type === 'BANK'
-                                            ? 'text-blue-500'
-                                            : 'text-rose-500'
-                                        }`}
-                                    >
-                                      {tx.type === 'INCOME' ? '+' : '-'}{formatMoney(tx.amount)}
-                                    </span>
-                                    <button
-                                      onClick={() => handleDelete(tx.id)}
-                                      className="text-slate-400 hover:text-rose-500 transition-colors p-1"
-                                    >
-                                      <Trash2 size={12} />
-                                    </button>
+                                return (
+                                  <div
+                                    key={tx.id}
+                                    className={`p-3 rounded-xl border flex justify-between items-center transition-all ${darkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50/50 border-slate-100'
+                                      }`}
+                                  >
+                                    <div className="flex items-center gap-2.5">
+                                      <div
+                                        className={`p-2 rounded-lg text-[10px] font-bold ${tx.type === 'INCOME'
+                                            ? 'bg-emerald-500/10 text-emerald-500'
+                                            : tx.type === 'BANK'
+                                              ? 'bg-blue-500/10 text-blue-500'
+                                              : 'bg-rose-500/10 text-rose-500'
+                                          }`}
+                                      >
+                                        {badgeLabel}
+                                      </div>
+                                      <div>
+                                        <p className="text-xs font-bold capitalize">{tx.description}</p>
+                                        <span className={`text-[9px] uppercase font-semibold ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>{tx.type}</span>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-3">
+                                      <span
+                                        className={`text-xs font-black ${tx.type === 'INCOME'
+                                            ? 'text-emerald-500'
+                                            : tx.type === 'BANK'
+                                              ? 'text-blue-500'
+                                              : 'text-rose-500'
+                                          }`}
+                                      >
+                                        {tx.type === 'INCOME' ? '+' : '-'}{formatMoney(tx.amount)}
+                                      </span>
+                                      <button
+                                        onClick={() => handleDelete(tx.id)}
+                                        className="text-slate-400 hover:text-rose-500 transition-colors p-1"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           ))}
                         </div>
@@ -411,6 +450,20 @@ export default function FintracMobilePro() {
         </div>
 
       </div>
+
+      {/* Floating Undo Toast */}
+      {lastDeletedTx && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-4 z-50 animate-bounce-short">
+          <span className="text-xs font-semibold">Transaction deleted</span>
+          <button
+            onClick={handleUndo}
+            className="flex items-center gap-1 text-xs font-bold text-orange-400 hover:text-orange-300 transition-colors"
+          >
+            <RotateCcw size={14} />
+            <span>Undo</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
