@@ -14,7 +14,8 @@ import {
   Fuel,
   Zap,
   MoreHorizontal,
-  Wallet
+  Wallet,
+  Calendar
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
@@ -38,6 +39,9 @@ export default function FintracMobilePro() {
   const [category, setCategory] = useState<string>('MISC');
   const [description, setDescription] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
+  const [transactionDate, setTransactionDate] = useState<string>(
+    new Date().toISOString().split('T')[0]
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
 
@@ -84,12 +88,18 @@ export default function FintracMobilePro() {
     if (isNaN(numericAmount) || numericAmount <= 0) return;
 
     setLoading(true);
+
+    // Construct selected date keeping current time for sorting accuracy
+    const selectedDateObj = new Date(transactionDate);
+    const now = new Date();
+    selectedDateObj.setHours(now.getHours(), now.getMinutes(), now.getSeconds());
+
     const newTx = {
       type,
       category: type === 'EXPENSE' ? category : type,
       description: description.trim() || category,
       amount: numericAmount,
-      created_at: new Date().toISOString(),
+      created_at: selectedDateObj.toISOString(),
     };
 
     const { data, error } = await supabase
@@ -98,9 +108,14 @@ export default function FintracMobilePro() {
       .select();
 
     if (!error && data) {
-      setTransactions([data[0], ...transactions]);
+      // Re-sort transactions by date to keep ledger accurate
+      const updatedList = [data[0], ...transactions].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+      setTransactions(updatedList);
       setAmount('');
       setDescription('');
+      setTransactionDate(new Date().toISOString().split('T')[0]);
     }
     setLoading(false);
   };
@@ -276,16 +291,30 @@ export default function FintracMobilePro() {
                 }`}
             />
 
-            <input
-              type="number"
-              placeholder="Enter Amount"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className={`w-full px-4 py-3 rounded-2xl text-sm font-bold border outline-none transition-all ${darkMode
-                  ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500 focus:border-orange-500'
-                  : 'bg-slate-50 border-slate-100 text-slate-800 placeholder-slate-400 focus:border-orange-500'
-                }`}
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                placeholder="Enter Amount"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className={`w-full px-4 py-3 rounded-2xl text-xs font-bold border outline-none transition-all ${darkMode
+                    ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500 focus:border-orange-500'
+                    : 'bg-slate-50 border-slate-100 text-slate-800 placeholder-slate-400 focus:border-orange-500'
+                  }`}
+              />
+
+              <div className="relative flex items-center">
+                <input
+                  type="date"
+                  value={transactionDate}
+                  onChange={(e) => setTransactionDate(e.target.value)}
+                  className={`w-full px-3 py-3 rounded-2xl text-xs font-semibold border outline-none transition-all ${darkMode
+                      ? 'bg-slate-900 border-slate-700 text-white focus:border-orange-500'
+                      : 'bg-slate-50 border-slate-100 text-slate-800 focus:border-orange-500'
+                    }`}
+                />
+              </div>
+            </div>
 
             <button
               type="submit"
