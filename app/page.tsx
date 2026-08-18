@@ -14,8 +14,7 @@ import {
   Fuel,
   Zap,
   MoreHorizontal,
-  Wallet,
-  Building2
+  Wallet
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
@@ -42,7 +41,6 @@ export default function FintracMobilePro() {
   const [loading, setLoading] = useState<boolean>(false);
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
 
-  // Expense categories including 'LIGHT'
   const expenseCategories = [
     { id: 'FOOD', label: 'Food', icon: Utensils },
     { id: 'DATA', label: 'Data', icon: Wifi },
@@ -51,7 +49,6 @@ export default function FintracMobilePro() {
     { id: 'MISC', label: 'Misc', icon: MoreHorizontal },
   ];
 
-  // Initialize theme from localStorage
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme');
     if (savedTheme === 'dark') {
@@ -70,12 +67,14 @@ export default function FintracMobilePro() {
 
   const fetchTransactions = async () => {
     const { data, error } = await supabase
-      .from('transactions')
+      .from('ledger')
       .select('*')
       .order('created_at', { ascending: false });
 
     if (!error && data) {
       setTransactions(data);
+    } else if (error) {
+      console.error('Fetch error:', error.message);
     }
   };
 
@@ -94,7 +93,7 @@ export default function FintracMobilePro() {
     };
 
     const { data, error } = await supabase
-      .from('transactions')
+      .from('ledger')
       .insert([newTx])
       .select();
 
@@ -107,13 +106,12 @@ export default function FintracMobilePro() {
   };
 
   const handleDelete = async (id: string) => {
-    const { error } = await supabase.from('transactions').delete().eq('id', id);
+    const { error } = await supabase.from('ledger').delete().eq('id', id);
     if (!error) {
       setTransactions(transactions.filter((tx) => tx.id !== id));
     }
   };
 
-  // Calculations
   const totalIncome = transactions
     .filter((tx) => tx.type === 'INCOME')
     .reduce((sum, tx) => sum + tx.amount, 0);
@@ -128,11 +126,9 @@ export default function FintracMobilePro() {
 
   const globalBalance = totalIncome - totalExpense;
 
-  // Formatting helpers
   const formatMoney = (val: number) =>
     `₦${val.toLocaleString('en-NG', { minimumFractionDigits: 0 })}`;
 
-  // Group transactions by Month -> Week -> Day
   const groupTransactions = () => {
     const months: Record<string, any> = {};
 
@@ -206,7 +202,7 @@ export default function FintracMobilePro() {
               <ArrowUpRight size={18} />
             </div>
             <div>
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-400'}`}>Income</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Income</span>
               <p className="text-sm font-black text-emerald-500">{formatMoney(totalIncome)}</p>
             </div>
           </div>
@@ -216,7 +212,7 @@ export default function FintracMobilePro() {
               <ArrowDownLeft size={18} />
             </div>
             <div>
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-400'}`}>Spent</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Spent</span>
               <p className="text-sm font-black text-rose-500">{formatMoney(totalExpense)}</p>
             </div>
           </div>
@@ -225,7 +221,6 @@ export default function FintracMobilePro() {
         {/* Transaction Input Card */}
         <div className={`p-5 rounded-3xl border transition-all ${darkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-100 shadow-xl shadow-slate-100'}`}>
 
-          {/* Type Selector Tabs */}
           <div className={`grid grid-cols-3 p-1 rounded-2xl mb-5 ${darkMode ? 'bg-slate-900' : 'bg-slate-100'}`}>
             {(['EXPENSE', 'INCOME', 'BANK'] as const).map((t) => (
               <button
@@ -245,7 +240,6 @@ export default function FintracMobilePro() {
             ))}
           </div>
 
-          {/* Expense Categories (Only show when type is EXPENSE) */}
           {type === 'EXPENSE' && (
             <div className="grid grid-cols-5 gap-1.5 mb-5">
               {expenseCategories.map((cat) => {
@@ -270,7 +264,6 @@ export default function FintracMobilePro() {
             </div>
           )}
 
-          {/* Form */}
           <form onSubmit={handleAddTransaction} className="flex flex-col gap-3">
             <input
               type="text"
@@ -306,7 +299,7 @@ export default function FintracMobilePro() {
 
         {/* Transaction History Accordion */}
         <div className="flex flex-col gap-3">
-          <h3 className={`text-xs font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-400'}`}>Transaction Ledger</h3>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Transaction Ledger</h3>
 
           {sortedMonthKeys.length === 0 ? (
             <div className={`text-center py-8 text-xs ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>No records found.</div>
@@ -348,7 +341,7 @@ export default function FintracMobilePro() {
                                             : 'bg-rose-500/10 text-rose-500'
                                         }`}
                                     >
-                                      {tx.category.slice(0, 3)}
+                                      {tx.category ? tx.category.slice(0, 3) : 'TX'}
                                     </div>
                                     <div>
                                       <p className="text-xs font-bold capitalize">{tx.description}</p>
