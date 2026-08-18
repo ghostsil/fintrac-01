@@ -1,323 +1,394 @@
-"use client";
+'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { Trash2, Landmark, Receipt, RefreshCw, ChevronDown, Clock, Plus, Wallet, TrendingUp, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  Sun,
+  Moon,
+  Plus,
+  ArrowUpRight,
+  ArrowDownLeft,
+  ChevronDown,
+  Trash2,
+  Utensils,
+  Wifi,
+  Fuel,
+  Zap,
+  MoreHorizontal,
+  Wallet,
+  Building2
+} from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
-);
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+interface Transaction {
+  id: string;
+  type: 'EXPENSE' | 'INCOME' | 'BANK';
+  category: string;
+  description: string;
+  amount: number;
+  created_at: string;
+}
 
 export default function FintracMobilePro() {
-  const [entries, setEntries] = useState<any[]>([]);
-  const [desc, setDesc] = useState("");
-  const [amt, setAmt] = useState("");
-  const [category, setCategory] = useState("FOOD");
-  const [subCategory, setSubCategory] = useState("");
-  const [type, setType] = useState("EXPENSE");
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [liveTime, setLiveTime] = useState("");
-
+  const [darkMode, setDarkMode] = useState(false);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'BANK'>('EXPENSE');
+  const [category, setCategory] = useState<string>('MISC');
+  const [description, setDescription] = useState<string>('');
+  const [amount, setAmount] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(false);
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
-  const [expandedWeeks, setExpandedWeeks] = useState<Record<string, boolean>>({});
 
-  const toggleMonth = (mKey: string) => setExpandedMonths(prev => ({ ...prev, [mKey]: !prev[mKey] }));
-  const toggleWeek = (weekId: string) => setExpandedWeeks(prev => ({ ...prev, [weekId]: !prev[weekId] }));
+  // Expense categories including 'LIGHT'
+  const expenseCategories = [
+    { id: 'FOOD', label: 'Food', icon: Utensils },
+    { id: 'DATA', label: 'Data', icon: Wifi },
+    { id: 'PETROL', label: 'Petrol', icon: Fuel },
+    { id: 'LIGHT', label: 'Light', icon: Zap },
+    { id: 'MISC', label: 'Misc', icon: MoreHorizontal },
+  ];
 
-  const fetchLedger = async () => {
-    setIsSyncing(true);
-    const { data } = await supabase.from('ledger_entries').select('*').order('created_at', { ascending: false });
-    if (data) setEntries(data);
-    setIsSyncing(false);
+  // Initialize theme from localStorage
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('theme');
+    if (savedTheme === 'dark') {
+      setDarkMode(true);
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    setDarkMode(!darkMode);
+    localStorage.setItem('theme', !darkMode ? 'dark' : 'light');
   };
 
   useEffect(() => {
-    fetchLedger();
-    const timer = setInterval(() => {
-      const now = new Date();
-      setLiveTime(now.toLocaleString('default', { hour: '2-digit', minute: '2-digit', hour12: false }));
-    }, 1000);
-    return () => clearInterval(timer);
+    fetchTransactions();
   }, []);
 
-  const stats = useMemo(() => {
-    return entries.reduce((acc, curr) => {
-      const val = Number(curr.amount);
-      const t = curr.type?.toUpperCase();
-      if (t === 'INCOME') acc.income += val;
-      else if (t === 'BANK') acc.bank += val;
-      else if (t === 'EXPENSE') acc.expense += val;
-      return acc;
-    }, { income: 0, expense: 0, bank: 0 });
-  }, [entries]);
+  const fetchTransactions = async () => {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('*')
+      .order('created_at', { ascending: false });
 
-  const organizedData = useMemo(() => {
-    const months: Record<string, any> = {};
-    entries.forEach(e => {
-      const date = new Date(e.created_at);
-      const mKey = date.toLocaleString('default', { month: 'long', year: 'numeric' }).toUpperCase();
-      const tempDate = new Date(date.getTime());
-      tempDate.setHours(0, 0, 0, 0);
-      const dayNum = tempDate.getDay();
-      const diffToMonday = tempDate.getDate() - (dayNum === 0 ? 6 : dayNum - 1);
-      const mondayDate = new Date(tempDate.setDate(diffToMonday));
-      const sundayDate = new Date(tempDate.setDate(mondayDate.getDate() + 6));
-      const wKey = `WEEK: ${mondayDate.getDate()}/${mondayDate.getMonth() + 1} - ${sundayDate.getDate()}/${sundayDate.getMonth() + 1}`;
-      const dKey = date.toLocaleString('default', { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase();
-
-      if (!months[mKey]) months[mKey] = { income: 0, expense: 0, bank: 0, weeks: {}, sortVal: date.getTime() };
-      if (!months[mKey].weeks[wKey]) months[mKey].weeks[wKey] = { income: 0, expense: 0, bank: 0, days: {}, sortVal: mondayDate.getTime() };
-      if (!months[mKey].weeks[wKey].days[dKey]) months[mKey].weeks[wKey].days[dKey] = [];
-      months[mKey].weeks[wKey].days[dKey].push(e);
-
-      const val = Number(e.amount);
-      const t = e.type?.toUpperCase();
-      if (t === 'INCOME') {
-        months[mKey].income += val;
-        months[mKey].weeks[wKey].income += val;
-      } else if (t === 'BANK') {
-        months[mKey].bank += val;
-        months[mKey].weeks[wKey].bank += val;
-      } else if (t === 'EXPENSE') {
-        months[mKey].expense += val;
-        months[mKey].weeks[wKey].expense += val;
-      }
-    });
-    return months;
-  }, [entries]);
-
-  const sortedMonthKeys = useMemo(() => {
-    return Object.keys(organizedData).sort((a, b) => organizedData[b].sortVal - organizedData[a].sortVal);
-  }, [organizedData]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!amt) return;
-
-    let finalDesc = desc.trim().toUpperCase() || (type === 'EXPENSE' ? category : `${type} ENTRY`);
-
-    let finalCategory = category;
-    if (type === 'INCOME') {
-      finalCategory = 'REVENUE';
-    } else if (type === 'BANK') {
-      finalCategory = 'BANK';
-    } else if (category === "DATA" && subCategory) {
-      finalCategory = `DATA: ${subCategory}`;
+    if (!error && data) {
+      setTransactions(data);
     }
+  };
 
-    const payload = {
-      description: finalDesc,
-      amount: parseFloat(amt),
-      type: type.toUpperCase(),
-      category: finalCategory.toUpperCase()
+  const handleAddTransaction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericAmount = parseFloat(amount);
+    if (isNaN(numericAmount) || numericAmount <= 0) return;
+
+    setLoading(true);
+    const newTx = {
+      type,
+      category: type === 'EXPENSE' ? category : type,
+      description: description.trim() || category,
+      amount: numericAmount,
+      created_at: new Date().toISOString(),
     };
 
-    const { data, error } = await supabase.from('ledger_entries').insert([payload]).select();
+    const { data, error } = await supabase
+      .from('transactions')
+      .insert([newTx])
+      .select();
+
     if (!error && data) {
-      setEntries([data[0], ...entries]);
-      setDesc("");
-      setAmt("");
-      setSubCategory("");
+      setTransactions([data[0], ...transactions]);
+      setAmount('');
+      setDescription('');
+    }
+    setLoading(false);
+  };
+
+  const handleDelete = async (id: string) => {
+    const { error } = await supabase.from('transactions').delete().eq('id', id);
+    if (!error) {
+      setTransactions(transactions.filter((tx) => tx.id !== id));
     }
   };
 
-  const deleteEntry = async (id: string) => {
-    if (!window.confirm("Delete transaction?")) return;
-    await supabase.from('ledger_entries').delete().eq('id', id);
-    fetchLedger();
+  // Calculations
+  const totalIncome = transactions
+    .filter((tx) => tx.type === 'INCOME')
+    .reduce((sum, tx) => sum + tx.amount, 0);
+
+  const totalExpense = transactions
+    .filter((tx) => tx.type === 'EXPENSE')
+    .reduce((sum, tx) => sum + tx.amount, 0);
+
+  const totalBank = transactions
+    .filter((tx) => tx.type === 'BANK')
+    .reduce((sum, tx) => sum + tx.amount, 0);
+
+  const globalBalance = totalIncome - totalExpense;
+
+  // Formatting helpers
+  const formatMoney = (val: number) =>
+    `₦${val.toLocaleString('en-NG', { minimumFractionDigits: 0 })}`;
+
+  // Group transactions by Month -> Week -> Day
+  const groupTransactions = () => {
+    const months: Record<string, any> = {};
+
+    transactions.forEach((tx) => {
+      const date = new Date(tx.created_at);
+      const monthKey = date.toLocaleString('default', { month: 'long', year: 'numeric' });
+      const weekKey = `Week ${Math.ceil(date.getDate() / 7)}`;
+      const dayKey = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+      if (!months[monthKey]) months[monthKey] = { weeks: {} };
+      if (!months[monthKey].weeks[weekKey]) months[monthKey].weeks[weekKey] = { days: {} };
+      if (!months[monthKey].weeks[weekKey].days[dayKey]) months[monthKey].weeks[weekKey].days[dayKey] = [];
+
+      months[monthKey].weeks[weekKey].days[dayKey].push(tx);
+    });
+
+    return months;
   };
 
-  const getInputColorClass = () => {
-    if (type === 'EXPENSE') return 'text-rose-500 focus:border-rose-500 placeholder-rose-900';
-    if (type === 'BANK') return 'text-sky-400 focus:border-sky-400 placeholder-sky-900';
-    return 'text-green-600 focus:border-green-600 placeholder-lime-900';
+  const organizedData = groupTransactions();
+  const sortedMonthKeys = Object.keys(organizedData);
+
+  const toggleMonth = (mKey: string) => {
+    setExpandedMonths((prev) => ({ ...prev, [mKey]: !prev[mKey] }));
   };
 
   return (
-    <main className="min-h-screen bg-[#F9F7F2] text-[#2D2D2D] p-4 md:p-8 font-sans antialiased">
-      <style>{`
-        .pop-accordion { display: grid; grid-template-rows: 0fr; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); opacity: 0; }
-        .pop-accordion.open { grid-template-rows: 1fr; opacity: 1; margin-top: 15px; }
-        .pop-content { overflow: hidden; }
-      `}</style>
+    <div className={`min-h-screen transition-colors duration-300 ${darkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-[#f8fafc] text-slate-800'} p-4 md:p-8 flex justify-center`}>
+      <div className="w-full max-w-md flex flex-col gap-6">
 
-      <div className="max-w-md mx-auto space-y-6 pb-24">
-
-        {/* TOP STATUS BAR */}
-        <div className="flex justify-between items-center px-2">
-          <p className="text-xs font-bold tracking-tight text-gray-400">{liveTime}</p>
-          <button onClick={fetchLedger} className={`${isSyncing ? 'animate-spin' : ''}`}>
-            <RefreshCw size={14} className="text-gray-400" />
+        {/* Header & Theme Toggle */}
+        <div className="flex justify-between items-center pt-2">
+          <div>
+            <h1 className="text-2xl font-black tracking-tight">Hello, Admin</h1>
+            <p className={`text-xs font-medium ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Your financial overview is ready.</p>
+          </div>
+          <button
+            onClick={toggleTheme}
+            className={`p-2.5 rounded-full border transition-all ${darkMode ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}`}
+          >
+            {darkMode ? <Sun size={18} /> : <Moon size={18} />}
           </button>
         </div>
 
-        {/* GREETING SECTION */}
-        <div className="px-2">
-          <h1 className="text-3xl font-extrabold tracking-tight">Hello, Admin</h1>
-          <p className="text-sm text-gray-500 font-medium">Your financial overview is ready.</p>
-        </div>
-
-        {/* MAIN BALANCE CARD */}
-        <div className="bg-[#FF7A45] rounded-[2.5rem] p-8 shadow-2xl shadow-orange-200 relative overflow-hidden text-white">
-          <div className="relative z-10">
-            <p className="text-xs font-bold opacity-80 uppercase tracking-widest mb-1">Global Balance</p>
-            <h2 className="text-4xl font-black mb-6">₦{(stats.income - stats.expense).toLocaleString()}</h2>
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-[10px] font-bold opacity-70 uppercase">In Bank</p>
-                <p className="text-lg font-bold">₦{stats.bank.toLocaleString()}</p>
-              </div>
-              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-md">
-                <Plus size={20} />
-              </div>
+        {/* Global Balance Card */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-orange-500 to-amber-600 text-white rounded-3xl p-6 shadow-xl shadow-orange-500/20">
+          <div className="flex justify-between items-start mb-4">
+            <div>
+              <span className="text-xs uppercase tracking-wider font-semibold opacity-80">Global Balance</span>
+              <h2 className="text-3xl font-black mt-1 tracking-tight">{formatMoney(globalBalance)}</h2>
+            </div>
+            <div className="p-2 bg-white/10 backdrop-blur-md rounded-2xl">
+              <Wallet size={20} className="text-white" />
             </div>
           </div>
-          <div className="absolute -right-10 -top-10 w-40 h-40 bg-white/10 rounded-full"></div>
-          <div className="absolute -left-10 -bottom-10 w-24 h-24 bg-black/5 rounded-full"></div>
+          <div className="pt-4 border-t border-white/20 flex justify-between items-center">
+            <div>
+              <span className="text-[10px] uppercase tracking-wider font-semibold opacity-75">In Bank</span>
+              <p className="text-lg font-bold">{formatMoney(totalBank)}</p>
+            </div>
+            <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
+              <Plus size={16} />
+            </div>
+          </div>
         </div>
 
-        {/* QUICK STATS PILLS */}
+        {/* Income / Spent Summary */}
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-white rounded-3xl p-5 shadow-sm border border-gray-100 flex items-center gap-4">
-            <div className="w-10 h-10 bg-green-50 text-green-600 rounded-2xl flex items-center justify-center">
+          <div className={`p-4 rounded-2xl border ${darkMode ? 'bg-slate-800/60 border-slate-700/60' : 'bg-white border-slate-100 shadow-sm'} flex items-center gap-3`}>
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-500">
               <ArrowUpRight size={18} />
             </div>
             <div>
-              <p className="text-[9px] font-bold text-gray-400 uppercase">Income</p>
-              <p className="text-sm font-bold text-green-600">₦{stats.income.toLocaleString()}</p>
+              <span className={`text-[10px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-400'}`}>Income</span>
+              <p className="text-sm font-black text-emerald-500">{formatMoney(totalIncome)}</p>
             </div>
           </div>
-          <div className="bg-white rounded-3xl p-5 shadow-sm border border-gray-100 flex items-center gap-4">
-            <div className="w-10 h-10 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center">
+
+          <div className={`p-4 rounded-2xl border ${darkMode ? 'bg-slate-800/60 border-slate-700/60' : 'bg-white border-slate-100 shadow-sm'} flex items-center gap-3`}>
+            <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-500">
               <ArrowDownLeft size={18} />
             </div>
             <div>
-              <p className="text-[9px] font-bold text-gray-400 uppercase">Spent</p>
-              <p className="text-sm font-bold text-red-500">₦{stats.expense.toLocaleString()}</p>
+              <span className={`text-[10px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-400'}`}>Spent</span>
+              <p className="text-sm font-black text-rose-500">{formatMoney(totalExpense)}</p>
             </div>
           </div>
         </div>
 
-        {/* INPUT ENGINE MODAL-STYLE CARD */}
-        <div className="bg-white rounded-[2.5rem] p-6 shadow-sm border border-gray-100">
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="flex bg-gray-50 p-1.5 rounded-2xl">
-              {['EXPENSE', 'INCOME', 'BANK'].map(t => (
-                <button key={t} type="button" onClick={() => { setType(t); setCategory(t === 'INCOME' ? 'REVENUE' : 'FOOD'); }}
-                  className={`flex-1 py-2.5 rounded-xl text-[10px] font-bold transition-all ${type === t ? 'bg-white text-[#FF7A45] shadow-sm' : 'text-gray-400'}`}>
-                  {t}
-                </button>
-              ))}
-            </div>
+        {/* Transaction Input Card */}
+        <div className={`p-5 rounded-3xl border transition-all ${darkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-100 shadow-xl shadow-slate-100'}`}>
 
-            {type === 'EXPENSE' && (
-              <div className="grid grid-cols-2 gap-2">
-                {['FOOD', 'DATA', 'PETROL', 'MISC'].map(c => (
-                  <button key={c} type="button" onClick={() => setCategory(c)}
-                    className={`py-2 px-3 rounded-lg text-[9px] font-bold border transition-all ${category === c ? 'bg-[#FF7A45]/10 border-[#FF7A45] text-[#FF7A45]' : 'bg-gray-50 border-transparent text-gray-500'}`}>
-                    {c}
-                  </button>
-                ))}
-              </div>
-            )}
+          {/* Type Selector Tabs */}
+          <div className={`grid grid-cols-3 p-1 rounded-2xl mb-5 ${darkMode ? 'bg-slate-900' : 'bg-slate-100'}`}>
+            {(['EXPENSE', 'INCOME', 'BANK'] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setType(t)}
+                className={`py-2 rounded-xl text-xs font-bold transition-all ${type === t
+                    ? darkMode
+                      ? 'bg-slate-800 text-orange-400 shadow'
+                      : 'bg-white text-orange-600 shadow-sm'
+                    : darkMode
+                      ? 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
 
-            {type === 'EXPENSE' && category === 'DATA' && (
-              <div className="flex gap-3 p-1 bg-gray-50 rounded-xl border border-gray-100">
-                {['MTN', 'AIRTEL'].map(provider => (
+          {/* Expense Categories (Only show when type is EXPENSE) */}
+          {type === 'EXPENSE' && (
+            <div className="grid grid-cols-5 gap-1.5 mb-5">
+              {expenseCategories.map((cat) => {
+                const Icon = cat.icon;
+                const isSelected = category === cat.id;
+                return (
                   <button
-                    key={provider}
-                    type="button"
-                    onClick={() => setSubCategory(provider)}
-                    className={`flex-1 py-2 text-[9px] font-bold rounded-lg transition-all ${subCategory === provider ? 'bg-[#FF7A45]/10 text-[#FF7A45] border border-[#FF7A45]/20' : 'text-gray-400'}`}
+                    key={cat.id}
+                    onClick={() => setCategory(cat.id)}
+                    className={`py-2.5 px-1 rounded-xl flex flex-col items-center gap-1 text-[10px] font-bold border transition-all ${isSelected
+                        ? 'border-orange-500 bg-orange-500/10 text-orange-500'
+                        : darkMode
+                          ? 'border-slate-700 bg-slate-800 text-slate-400 hover:border-slate-600'
+                          : 'border-slate-100 bg-slate-50/50 text-slate-500 hover:bg-slate-100'
+                      }`}
                   >
-                    {provider}
+                    <Icon size={14} />
+                    <span>{cat.label}</span>
                   </button>
-                ))}
-              </div>
-            )}
-
-            <div className="space-y-4">
-              <input placeholder="What is this for?" className="w-full bg-transparent border-b border-gray-100 p-2 text-sm font-bold outline-none focus:border-[#FF7A45] transition-all" value={desc} onChange={e => setDesc(e.target.value)} />
-              <input type="number" placeholder="Enter Amount" className="w-full bg-transparent border-b border-gray-100 p-2 text-2xl font-black outline-none focus:border-[#FF7A45] text-[#2D2D2D]" value={amt} onChange={e => setAmt(e.target.value)} />
+                );
+              })}
             </div>
+          )}
 
-            <button className="w-full py-4 rounded-2xl bg-[#2D2D2D] text-white text-xs font-bold shadow-lg active:scale-95 transition-all">
-              Execute Transaction
+          {/* Form */}
+          <form onSubmit={handleAddTransaction} className="flex flex-col gap-3">
+            <input
+              type="text"
+              placeholder="What is this for?"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className={`w-full px-4 py-3 rounded-2xl text-xs font-medium border outline-none transition-all ${darkMode
+                  ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500 focus:border-orange-500'
+                  : 'bg-slate-50 border-slate-100 text-slate-800 placeholder-slate-400 focus:border-orange-500'
+                }`}
+            />
+
+            <input
+              type="number"
+              placeholder="Enter Amount"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className={`w-full px-4 py-3 rounded-2xl text-sm font-bold border outline-none transition-all ${darkMode
+                  ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500 focus:border-orange-500'
+                  : 'bg-slate-50 border-slate-100 text-slate-800 placeholder-slate-400 focus:border-orange-500'
+                }`}
+            />
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full mt-2 py-3.5 bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-600 text-white font-bold rounded-2xl text-xs transition-all shadow-lg shadow-slate-900/10 active:scale-[0.99] disabled:opacity-50"
+            >
+              {loading ? 'Processing...' : 'Execute Transaction'}
             </button>
           </form>
         </div>
 
-        {/* NESTED TIMELINE (MONTH -> WEEK -> ENTRIES) */}
-        <div className="space-y-6">
-          {sortedMonthKeys.map(mKey => (
-            <div key={mKey} className="space-y-4">
-              <button onClick={() => toggleMonth(mKey)} className="w-full flex justify-between items-center group">
-                <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest">{mKey}</h3>
-                <ChevronDown size={14} className="text-gray-300" />
-              </button>
+        {/* Transaction History Accordion */}
+        <div className="flex flex-col gap-3">
+          <h3 className={`text-xs font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-400'}`}>Transaction Ledger</h3>
 
-              <div className={`pop-accordion ${expandedMonths[mKey] ? 'open' : ''}`}>
-                <div className="pop-content space-y-4">
-                  {Object.keys(organizedData[mKey].weeks).sort((a, b) => organizedData[mKey].weeks[b].sortVal - organizedData[mKey].weeks[a].sortVal).map(wKey => {
-                    const weekId = `${mKey}-${wKey}`;
-                    const isExp = expandedWeeks[weekId];
-                    return (
-                      <div key={wKey} className="bg-white rounded-[2rem] shadow-sm border border-gray-100 overflow-hidden">
-                        <button onClick={() => toggleWeek(weekId)} className="w-full p-6 flex justify-between items-center text-left">
-                          <div>
-                            <p className="text-[10px] font-black text-[#FF7A45] uppercase tracking-widest">{wKey}</p>
-                            <p className="text-[9px] font-bold text-gray-400 mt-0.5">Summary of activity</p>
-                          </div>
-                          <div className="flex gap-4 text-right mr-2">
-                            <div><p className="text-[7px] text-gray-400 font-bold uppercase">Income</p><p className="text-[10px] font-bold text-green-600">₦{organizedData[mKey].weeks[wKey].income.toLocaleString()}</p></div>
-                            <div><p className="text-[7px] text-gray-400 font-bold uppercase">Spent</p><p className="text-[10px] font-bold text-red-500">₦{organizedData[mKey].weeks[wKey].expense.toLocaleString()}</p></div>
-                          </div>
-                        </button>
+          {sortedMonthKeys.length === 0 ? (
+            <div className={`text-center py-8 text-xs ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>No records found.</div>
+          ) : (
+            sortedMonthKeys.map((mKey) => {
+              const isExpanded = expandedMonths[mKey] ?? true;
+              return (
+                <div key={mKey} className={`rounded-2xl border overflow-hidden transition-all ${darkMode ? 'bg-slate-800/40 border-slate-700/60' : 'bg-white border-slate-100'}`}>
+                  <button
+                    onClick={() => toggleMonth(mKey)}
+                    className={`w-full p-4 flex justify-between items-center text-xs font-black uppercase tracking-wider transition-colors ${darkMode ? 'bg-slate-800/80 hover:bg-slate-800' : 'bg-slate-50/50 hover:bg-slate-100/50'}`}
+                  >
+                    <span>{mKey}</span>
+                    <ChevronDown size={14} className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                  </button>
 
-                        {isExp && (
-                          <div className="px-6 pb-6 space-y-4 border-t border-gray-50 pt-4">
-                            {Object.keys(organizedData[mKey].weeks[wKey].days).sort((a, b) => new Date(b).getTime() - new Date(a).getTime()).map(dKey => (
-                              <div key={dKey} className="space-y-3">
-                                <p className="text-[8px] font-black text-gray-300 uppercase tracking-tighter ml-1">{dKey}</p>
-                                {organizedData[mKey].weeks[wKey].days[dKey].map((item: any) => (
-                                  <div key={item.id} className="flex justify-between items-center group">
-                                    <div className="flex items-center gap-4">
-                                      <div className={`w-11 h-11 rounded-full flex items-center justify-center ${item.type === 'INCOME' ? 'bg-green-50 text-green-600' :
-                                          item.type === 'BANK' ? 'bg-sky-50 text-sky-500' : 'bg-orange-50 text-[#FF7A45]'
-                                        }`}>
-                                        {item.type === 'BANK' ? <Landmark size={18} /> : <Receipt size={18} />}
-                                      </div>
-                                      <div>
-                                        <p className="text-xs font-bold text-gray-800">{item.description}</p>
-                                        <p className="text-[9px] font-medium text-gray-400 uppercase tracking-tighter">
-                                          {item.category} • {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
-                                        </p>
-                                      </div>
+                  {isExpanded && (
+                    <div className="p-3 flex flex-col gap-4">
+                      {Object.keys(organizedData[mKey].weeks).map((wKey) => (
+                        <div key={wKey} className="flex flex-col gap-2">
+                          <span className="text-[10px] font-bold text-orange-500 tracking-wider uppercase px-1">{wKey}</span>
+
+                          {Object.keys(organizedData[mKey].weeks[wKey].days).map((dKey) => (
+                            <div key={dKey} className="flex flex-col gap-1.5">
+                              <span className={`text-[10px] font-semibold px-1 ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>{dKey}</span>
+
+                              {organizedData[mKey].weeks[wKey].days[dKey].map((tx: Transaction) => (
+                                <div
+                                  key={tx.id}
+                                  className={`p-3 rounded-xl border flex justify-between items-center transition-all ${darkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50/50 border-slate-100'
+                                    }`}
+                                >
+                                  <div className="flex items-center gap-2.5">
+                                    <div
+                                      className={`p-2 rounded-lg text-xs font-bold ${tx.type === 'INCOME'
+                                          ? 'bg-emerald-500/10 text-emerald-500'
+                                          : tx.type === 'BANK'
+                                            ? 'bg-blue-500/10 text-blue-500'
+                                            : 'bg-rose-500/10 text-rose-500'
+                                        }`}
+                                    >
+                                      {tx.category.slice(0, 3)}
                                     </div>
-                                    <div className="flex items-center gap-3">
-                                      <p className={`text-xs font-bold ${item.type === 'INCOME' ? 'text-green-600' : item.type === 'EXPENSE' ? 'text-red-500' : 'text-gray-700'}`}>
-                                        {item.type === 'EXPENSE' ? '-' : ''}₦{Number(item.amount).toLocaleString()}
-                                      </p>
-                                      <button onClick={() => deleteEntry(item.id)} className="opacity-0 group-hover:opacity-100 p-1 text-red-200 hover:text-red-500 transition-all">
-                                        <Trash2 size={12} />
-                                      </button>
+                                    <div>
+                                      <p className="text-xs font-bold capitalize">{tx.description}</p>
+                                      <span className={`text-[9px] uppercase font-semibold ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>{tx.type}</span>
                                     </div>
                                   </div>
-                                ))}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+
+                                  <div className="flex items-center gap-3">
+                                    <span
+                                      className={`text-xs font-black ${tx.type === 'INCOME'
+                                          ? 'text-emerald-500'
+                                          : tx.type === 'BANK'
+                                            ? 'text-blue-500'
+                                            : 'text-rose-500'
+                                        }`}
+                                    >
+                                      {tx.type === 'INCOME' ? '+' : '-'}{formatMoney(tx.amount)}
+                                    </span>
+                                    <button
+                                      onClick={() => handleDelete(tx.id)}
+                                      className="text-slate-400 hover:text-rose-500 transition-colors p-1"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            </div>
-          ))}
+              );
+            })
+          )}
         </div>
+
       </div>
-    </main>
+    </div>
   );
 }
