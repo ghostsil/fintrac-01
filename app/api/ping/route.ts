@@ -8,7 +8,8 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 export async function GET() {
     try {
-        const { data, error } = await supabase.from('transactions').select('id').limit(1);
+        // Ping Supabase auth system health endpoint (doesn't require table names)
+        const { data, error } = await supabase.auth.getSession();
 
         if (error) {
             console.error('Ping query error:', error.message);
