@@ -67,7 +67,7 @@ export default function FintracMobilePro() {
 
   const fetchTransactions = async () => {
     const { data, error } = await supabase
-      .from('ledger')
+      .from('ledger_entries')
       .select('*')
       .order('created_at', { ascending: false });
 
@@ -93,7 +93,7 @@ export default function FintracMobilePro() {
     };
 
     const { data, error } = await supabase
-      .from('ledger')
+      .from('ledger_entries')
       .insert([newTx])
       .select();
 
@@ -106,7 +106,7 @@ export default function FintracMobilePro() {
   };
 
   const handleDelete = async (id: string) => {
-    const { error } = await supabase.from('ledger').delete().eq('id', id);
+    const { error } = await supabase.from('ledger_entries').delete().eq('id', id);
     if (!error) {
       setTransactions(transactions.filter((tx) => tx.id !== id));
     }
@@ -133,7 +133,7 @@ export default function FintracMobilePro() {
     const months: Record<string, any> = {};
 
     transactions.forEach((tx) => {
-      const date = new Date(tx.created_at);
+      const date = new Date(tx.created_at || Date.now());
       const monthKey = date.toLocaleString('default', { month: 'long', year: 'numeric' });
       const weekKey = `Week ${Math.ceil(date.getDate() / 7)}`;
       const dayKey = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
