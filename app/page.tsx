@@ -136,7 +136,7 @@ export default function FintracMobilePro() {
       const date = new Date(tx.created_at || Date.now());
       const monthKey = date.toLocaleString('default', { month: 'long', year: 'numeric' });
       const weekKey = `Week ${Math.ceil(date.getDate() / 7)}`;
-      const dayKey = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      const dayKey = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
       if (!months[monthKey]) months[monthKey] = { weeks: {} };
       if (!months[monthKey].weeks[weekKey]) months[monthKey].weeks[weekKey] = { days: {} };
@@ -162,7 +162,7 @@ export default function FintracMobilePro() {
         {/* Header & Theme Toggle */}
         <div className="flex justify-between items-center pt-2">
           <div>
-            <h1 className="text-2xl font-black tracking-tight">Hello, Admin</h1>
+            <h1 className="text-2xl font-black tracking-tight">Hello, tzitservices</h1>
             <p className={`text-xs font-medium ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Your financial overview is ready.</p>
           </div>
           <button
@@ -317,7 +317,7 @@ export default function FintracMobilePro() {
                   </button>
 
                   {isExpanded && (
-                    <div className="p-3 flex flex-col gap-4">
+                    <div className="p-3 max-h-80 overflow-y-auto flex flex-col gap-4 custom-scrollbar">
                       {Object.keys(organizedData[mKey].weeks).map((wKey) => (
                         <div key={wKey} className="flex flex-col gap-2">
                           <span className="text-[10px] font-bold text-orange-500 tracking-wider uppercase px-1">{wKey}</span>
