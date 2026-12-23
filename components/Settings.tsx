@@ -39,7 +39,7 @@ export function Settings({ business, members, categories, userId, onClose, onCha
     const rows = (await fetchEntries(business.id)).map((e) =>
       [e.entry_date, KIND[e.kind], cell(cat.get(e.category_id ?? '') ?? ''), e.amount, cell(e.note), cell(who.get(e.created_by ?? '') ?? '')].join(','));
     const url = URL.createObjectURL(new Blob(['\ufeff' + ['Date,Type,Category,Amount,Note,Added by', ...rows].join('\n')], { type: 'text/csv' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `fintrac-${today()}.csv` });
+    const a = Object.assign(document.createElement('a'), { href: url, download: `everykobo-${today()}.csv` });
     a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
     return `Exported ${rows.length} entries`;
   });
