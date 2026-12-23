@@ -37,7 +37,7 @@ export function Auth() {
 
   return (
     <main className="shell" style={{ paddingTop: '12vh' }}>
-      <div><h1 className="h1">EveryKobo</h1><p className="muted">Know what you make, spend and save.</p></div>
+      <div><h1 className="h1">Zukudi</h1><p className="muted">Know what you make, spend and save.</p></div>
       <form className="card stack" onSubmit={submit}>
         <h2 className="h2">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create your account' : 'Reset your password'}</h2>
         <label className="field">Email

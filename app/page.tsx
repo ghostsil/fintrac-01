@@ -84,7 +84,7 @@ function Tracker({ userId }: { userId: string }) {
 
   return <>
     <main className="shell">
-      <div className="row" style={{ marginBottom: '-.75rem' }}><b className="muted small">EveryKobo</b>
+      <div className="row" style={{ marginBottom: '-.75rem' }}><b className="muted small">Zukudi</b>
         <button className="icon" aria-label="Settings" onClick={() => setSettings(true)}><Gear size={20} /></button></div>
       {banner}
       {/* Never show one month's figures under another month's name */}
